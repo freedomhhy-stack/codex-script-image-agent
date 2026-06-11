@@ -35,6 +35,10 @@ class ProjectScaffoldTests(unittest.TestCase):
             self.assertEqual(parsed["scenes"], [])
             self.assertEqual(parsed["shots"], [])
 
+            style_bible = paths.style_bible.read_text(encoding="utf-8")
+            self.assertIn("# Style Bible", style_bible)
+            self.assertIn("Live-action short drama", style_bible)
+
             characters = json.loads(paths.characters_index.read_text(encoding="utf-8"))
             self.assertEqual(characters["status"], "draft")
             self.assertEqual(characters["characters"], [])
