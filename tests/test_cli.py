@@ -7,15 +7,73 @@ from pathlib import Path
 
 from ai_image_flow.cli import main
 from ai_image_flow.project import create_project
-from ai_image_flow.storage import write_json
+from ai_image_flow.storage import read_json, write_json
 
 
 class CliTests(unittest.TestCase):
     def run_command(self, argv):
         output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            exit_code = main(argv)
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                exit_code = main(argv)
+            except SystemExit as exc:
+                exit_code = exc.code
         return exit_code, output.getvalue()
+
+    def test_retry_command_records_retry_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+
+            exit_code, output = self.run_command(
+                [
+                    "retry",
+                    "--project",
+                    str(paths.root),
+                    "--asset-id",
+                    "shot-001",
+                    "--failure-class",
+                    "shot_misread",
+                    "--reason",
+                    "The frame shows the wrong door.",
+                    "--previous-prompt",
+                    "shots/prompts/shot-001.md",
+                    "--retry-prompt",
+                    "shots/prompts/shot-001-retry-001.md",
+                ]
+            )
+
+            data = read_json(paths.retry_log)
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(output, "shot-001\n")
+            self.assertEqual(len(data["retries"]), 1)
+            self.assertEqual(data["retries"][0]["asset_id"], "shot-001")
+
+    def test_retry_command_blocks_unknown_failure_class(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+
+            exit_code, output = self.run_command(
+                [
+                    "retry",
+                    "--project",
+                    str(paths.root),
+                    "--asset-id",
+                    "shot-001",
+                    "--failure-class",
+                    "not-a-class",
+                    "--reason",
+                    "The frame shows the wrong door.",
+                    "--previous-prompt",
+                    "shots/prompts/shot-001.md",
+                    "--retry-prompt",
+                    "shots/prompts/shot-001-retry-001.md",
+                ]
+            )
+
+            data = read_json(paths.retry_log)
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+            self.assertEqual(data["retries"], [])
 
     def test_character_prompts_command_writes_prompt_files(self):
         with tempfile.TemporaryDirectory() as tmp:
