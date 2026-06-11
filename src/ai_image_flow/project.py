@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,14 +32,20 @@ class ProjectPaths:
 
 def slugify_project_name(name: str) -> str:
     pieces: list[str] = []
+    has_unknown_non_ascii = False
     for char in name.strip():
         if char in PINYIN_FALLBACKS:
             pieces.append(f"-{PINYIN_FALLBACKS[char]}-")
         elif char.isascii() and char.isalnum():
             pieces.append(char.lower())
         else:
+            if not char.isascii():
+                has_unknown_non_ascii = True
             pieces.append("-")
     slug = re.sub(r"-+", "-", "".join(pieces)).strip("-")
+    if not slug and has_unknown_non_ascii:
+        digest = hashlib.sha1(name.strip().encode("utf-8")).hexdigest()[:8]
+        return f"project-{digest}"
     return slug or "untitled-project"
 
 
@@ -59,6 +66,9 @@ def project_paths(root: Path) -> ProjectPaths:
 def create_project(workspace: Path, name: str, script_text: str) -> ProjectPaths:
     root = workspace / "projects" / slugify_project_name(name)
     paths = project_paths(root)
+
+    if root.exists():
+        raise FileExistsError(f"Project already exists: {root}")
 
     for directory in [
         root / "script",

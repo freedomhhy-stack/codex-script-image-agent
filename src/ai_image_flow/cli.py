@@ -26,7 +26,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "init":
-        script_text = Path(args.script_file).read_text(encoding="utf-8")
+        try:
+            script_text = Path(args.script_file).read_text(encoding="utf-8")
+        except OSError as exc:
+            parser.error(f"could not read --script-file: {exc}")
         paths = create_project(Path(args.workspace), args.name, script_text)
         print(paths.root)
         return 0
