@@ -68,12 +68,17 @@ class Scene:
     location: str
     time_of_day: str
     mood: str
-    key_props: list[str]
+    key_props: tuple[str, ...]
     lighting_notes: str
     continuity_constraints: str
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "key_props", tuple(self.key_props))
+
     def to_dict(self) -> dict[str, object]:
-        return asdict(self)
+        data = asdict(self)
+        data["key_props"] = list(self.key_props)
+        return data
 
 
 @dataclass(frozen=True)
@@ -81,7 +86,7 @@ class Shot:
     id: str
     scene_id: str
     order: int
-    characters: list[str]
+    characters: tuple[str, ...]
     action: str
     emotion: str
     shot_size: str
@@ -95,6 +100,7 @@ class Shot:
     retry_count: int = 0
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "characters", tuple(self.characters))
         assert_status(self.status)
         if self.order < 1:
             raise ValueError("Shot order must be greater than zero")
@@ -102,7 +108,9 @@ class Shot:
             raise ValueError("Shot retry_count must be zero or greater")
 
     def to_dict(self) -> dict[str, object]:
-        return asdict(self)
+        data = asdict(self)
+        data["characters"] = list(self.characters)
+        return data
 
 
 @dataclass(frozen=True)
