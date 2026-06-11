@@ -75,6 +75,109 @@ class CliTests(unittest.TestCase):
             self.assertTrue(output.startswith("blocked:"))
             self.assertEqual(data["retries"], [])
 
+    def test_retry_command_blocks_blank_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+
+            exit_code, output = self.run_command(
+                [
+                    "retry",
+                    "--project",
+                    str(paths.root),
+                    "--asset-id",
+                    "shot-001",
+                    "--failure-class",
+                    "shot_misread",
+                    "--reason",
+                    "   ",
+                    "--previous-prompt",
+                    "shots/prompts/shot-001.md",
+                    "--retry-prompt",
+                    "shots/prompts/shot-001-retry-001.md",
+                ]
+            )
+
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+
+    def test_retry_command_blocks_array_retry_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            write_json(paths.retry_log, [])
+
+            exit_code, output = self.run_command(
+                [
+                    "retry",
+                    "--project",
+                    str(paths.root),
+                    "--asset-id",
+                    "shot-001",
+                    "--failure-class",
+                    "shot_misread",
+                    "--reason",
+                    "The frame shows the wrong door.",
+                    "--previous-prompt",
+                    "shots/prompts/shot-001.md",
+                    "--retry-prompt",
+                    "shots/prompts/shot-001-retry-001.md",
+                ]
+            )
+
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+
+    def test_retry_command_blocks_non_list_retries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            write_json(paths.retry_log, {"retries": "oops"})
+
+            exit_code, output = self.run_command(
+                [
+                    "retry",
+                    "--project",
+                    str(paths.root),
+                    "--asset-id",
+                    "shot-001",
+                    "--failure-class",
+                    "shot_misread",
+                    "--reason",
+                    "The frame shows the wrong door.",
+                    "--previous-prompt",
+                    "shots/prompts/shot-001.md",
+                    "--retry-prompt",
+                    "shots/prompts/shot-001-retry-001.md",
+                ]
+            )
+
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+
+    def test_retry_command_blocks_invalid_json_retry_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            paths.retry_log.write_text("{", encoding="utf-8")
+
+            exit_code, output = self.run_command(
+                [
+                    "retry",
+                    "--project",
+                    str(paths.root),
+                    "--asset-id",
+                    "shot-001",
+                    "--failure-class",
+                    "shot_misread",
+                    "--reason",
+                    "The frame shows the wrong door.",
+                    "--previous-prompt",
+                    "shots/prompts/shot-001.md",
+                    "--retry-prompt",
+                    "shots/prompts/shot-001-retry-001.md",
+                ]
+            )
+
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+
     def test_character_prompts_command_writes_prompt_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = create_project(Path(tmp), "Short Film", "A hallway scene")

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from .models import FailureClass, RetryEntry, assert_failure_class
@@ -11,6 +13,26 @@ from .storage import read_json, write_json
 
 def now_shanghai_iso() -> str:
     return datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
+
+
+def _read_retry_log(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"retries": []}
+
+    try:
+        data = read_json(path)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid retry log JSON: {exc.msg}") from exc
+
+    if not isinstance(data, dict):
+        raise ValueError("Retry log must be a JSON object")
+
+    retries = data.get("retries", [])
+    if not isinstance(retries, list):
+        raise ValueError("Retry log 'retries' must be a list")
+
+    data["retries"] = retries
+    return data
 
 
 def record_retry(
@@ -34,8 +56,8 @@ def record_retry(
     )
 
     paths = project_paths(project_root)
-    data = read_json(paths.retry_log) if paths.retry_log.exists() else {"retries": []}
-    retries = data.setdefault("retries", [])
+    data = _read_retry_log(paths.retry_log)
+    retries = data["retries"]
     retries.append(entry.to_dict())
     write_json(paths.retry_log, data)
     return entry
