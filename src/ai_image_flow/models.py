@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Literal
 
@@ -27,7 +26,7 @@ FAILURE_CLASSES: set[str] = {
 
 
 def _normalize_string_tuple(value: object, error_message: str) -> tuple[str, ...]:
-    if isinstance(value, str) or not isinstance(value, Iterable):
+    if not isinstance(value, (list, tuple)):
         raise ValueError(error_message)
 
     normalized = tuple(value)

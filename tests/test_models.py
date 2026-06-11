@@ -102,6 +102,19 @@ class ModelTests(unittest.TestCase):
                 continuity_constraints="Keep the hallway narrow and worn.",
             )
 
+    def test_scene_rejects_mapping_key_props(self):
+        with self.assertRaisesRegex(ValueError, "Scene key_props must be a list or tuple of strings"):
+            Scene(
+                id="scene-001",
+                name="Apartment Hallway",
+                location="old apartment hallway",
+                time_of_day="night",
+                mood="uneasy",
+                key_props={"door": "red"},
+                lighting_notes="cold fluorescent light",
+                continuity_constraints="Keep the hallway narrow and worn.",
+            )
+
     def test_shot_to_dict_tracks_retry_count(self):
         shot = Shot(
             id="shot-001",
@@ -151,6 +164,24 @@ class ModelTests(unittest.TestCase):
                 scene_id="scene-001",
                 order=1,
                 characters=["lead-a", 7],
+                action="Lin Wei opens the apartment door",
+                emotion="suspicious",
+                shot_size="medium close-up",
+                camera_angle="eye level",
+                location="old apartment hallway",
+                lighting="cold fluorescent light",
+                visual_intent="introduce unease",
+                prompt_path="shots/prompts/shot-001.md",
+                image_path="shots/images/shot-001.png",
+            )
+
+    def test_shot_rejects_mapping_characters(self):
+        with self.assertRaisesRegex(ValueError, "Shot characters must be a list or tuple of strings"):
+            Shot(
+                id="shot-001",
+                scene_id="scene-001",
+                order=1,
+                characters={"lead-a": "Lin"},
                 action="Lin Wei opens the apartment door",
                 emotion="suspicious",
                 shot_size="medium close-up",
