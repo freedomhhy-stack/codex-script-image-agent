@@ -91,6 +91,16 @@ class CliTests(unittest.TestCase):
             self.assertEqual(exit_code, 1)
             self.assertTrue(output.startswith("blocked:"))
 
+    def test_character_prompts_command_blocks_invalid_characters_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            paths.characters_index.write_text("{", encoding="utf-8")
+
+            exit_code, output = self.run_command(["character-prompts", "--project", str(paths.root)])
+
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+
     def test_shot_prompts_command_writes_prompt_files_when_ready(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = create_project(Path(tmp), "Short Film", "A hallway scene")

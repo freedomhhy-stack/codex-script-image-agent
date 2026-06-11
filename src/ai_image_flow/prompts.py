@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,15 @@ def _expect_list(value: object, label: str) -> list[Any]:
     if not isinstance(value, list):
         raise WorkflowError(f"{label} must be a JSON array")
     return value
+
+
+def _read_json_or_workflow_error(path: Path, label: str) -> Any:
+    try:
+        return read_json(path)
+    except OSError as exc:
+        raise WorkflowError(f"{label} file is missing or unreadable: {path}") from exc
+    except json.JSONDecodeError as exc:
+        raise WorkflowError(f"{label} file contains invalid JSON: {path}") from exc
 
 
 def _value(data: dict[str, Any], key: str, default: str = "") -> str:
@@ -121,7 +131,10 @@ def build_shot_prompt(
 
 def write_character_prompts(project_root: Path) -> list[Path]:
     paths = project_paths(project_root)
-    data = _expect_object(read_json(paths.characters_index), "characters index")
+    data = _expect_object(
+        _read_json_or_workflow_error(paths.characters_index, "characters index"),
+        "characters index",
+    )
     characters = _expect_list(data.get("characters"), "characters")
     style_text = read_text(paths.style_bible)
     pending: list[tuple[Path, str, Path, str, Path, dict[str, Any]]] = []
@@ -165,8 +178,6 @@ def write_character_prompts(project_root: Path) -> list[Path]:
 
 
 def json_line(data: dict[str, Any]) -> str:
-    import json
-
     return "```json\n" + json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n```"
 
 
@@ -174,9 +185,18 @@ def write_shot_prompts(project_root: Path) -> list[Path]:
     validate_ready_for_storyboards(project_root)
     paths = project_paths(project_root)
     style_text = read_text(paths.style_bible)
-    character_data = _expect_object(read_json(paths.characters_index), "characters index")
-    scene_data = _expect_object(read_json(paths.scenes_index), "scenes index")
-    shot_data = _expect_object(read_json(paths.shot_list), "shot list")
+    character_data = _expect_object(
+        _read_json_or_workflow_error(paths.characters_index, "characters index"),
+        "characters index",
+    )
+    scene_data = _expect_object(
+        _read_json_or_workflow_error(paths.scenes_index, "scenes index"),
+        "scenes index",
+    )
+    shot_data = _expect_object(
+        _read_json_or_workflow_error(paths.shot_list, "shot list"),
+        "shot list",
+    )
 
     characters: list[dict[str, Any]] = []
     for character in _expect_list(character_data.get("characters"), "characters"):
