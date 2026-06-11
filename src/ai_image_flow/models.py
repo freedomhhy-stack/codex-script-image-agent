@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Literal
 
@@ -23,6 +24,16 @@ FAILURE_CLASSES: set[str] = {
     "blocked_state",
     "generation_failure",
 }
+
+
+def _normalize_string_tuple(value: object, error_message: str) -> tuple[str, ...]:
+    if isinstance(value, str) or not isinstance(value, Iterable):
+        raise ValueError(error_message)
+
+    normalized = tuple(value)
+    if any(not isinstance(item, str) for item in normalized):
+        raise ValueError(error_message)
+    return normalized
 
 
 def assert_status(value: str) -> Status:
@@ -73,7 +84,11 @@ class Scene:
     continuity_constraints: str
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "key_props", tuple(self.key_props))
+        object.__setattr__(
+            self,
+            "key_props",
+            _normalize_string_tuple(self.key_props, "Scene key_props must be a list or tuple of strings"),
+        )
 
     def to_dict(self) -> dict[str, object]:
         data = asdict(self)
@@ -100,7 +115,11 @@ class Shot:
     retry_count: int = 0
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "characters", tuple(self.characters))
+        object.__setattr__(
+            self,
+            "characters",
+            _normalize_string_tuple(self.characters, "Shot characters must be a list or tuple of strings"),
+        )
         assert_status(self.status)
         if self.order < 1:
             raise ValueError("Shot order must be greater than zero")
