@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
+
+from .project import project_paths
+from .storage import read_json, read_text, write_json, write_text
+from .validate import validate_ready_for_storyboards
 
 
 def _value(data: dict[str, Any], key: str, default: str = "") -> str:
@@ -90,3 +95,74 @@ def build_shot_prompt(
         "Avoid watermarks, subtitles, logos, text overlays, malformed hands, distorted faces, and extra characters.",
     ]
     return "\n".join(lines).strip() + "\n"
+
+
+def write_character_prompts(project_root: Path) -> list[Path]:
+    paths = project_paths(project_root)
+    data = read_json(paths.characters_index)
+    style_text = read_text(paths.style_bible)
+    written: list[Path] = []
+
+    for character in data.get("characters", []):
+        character_id = str(character["id"])
+        character_dir = project_root / "characters" / character_id
+        prompt_path = character_dir / "prompt.md"
+        spec_path = character_dir / "spec.md"
+        status_path = character_dir / "status.json"
+
+        write_text(prompt_path, build_character_reference_prompt(character, style_text))
+        write_text(
+            spec_path,
+            "\n".join(
+                [
+                    f"# {character.get('display_name', character_id)}",
+                    "",
+                    json_line(character),
+                ]
+            ),
+        )
+        write_json(
+            status_path,
+            {
+                "id": character_id,
+                "status": character.get("status", "draft"),
+                "reference_sheet_path": f"characters/{character_id}/reference-sheet.png",
+                "prompt_path": f"characters/{character_id}/prompt.md",
+            },
+        )
+        written.append(prompt_path)
+
+    return written
+
+
+def json_line(data: dict[str, Any]) -> str:
+    import json
+
+    return "```json\n" + json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n```"
+
+
+def write_shot_prompts(project_root: Path) -> list[Path]:
+    validate_ready_for_storyboards(project_root)
+    paths = project_paths(project_root)
+    style_text = read_text(paths.style_bible)
+    character_data = read_json(paths.characters_index)
+    scene_data = read_json(paths.scenes_index)
+    shot_data = read_json(paths.shot_list)
+
+    characters = character_data.get("characters", [])
+    scenes = {scene["id"]: scene for scene in scene_data.get("scenes", [])}
+    written: list[Path] = []
+
+    for shot in shot_data.get("shots", []):
+        scene = scenes.get(shot.get("scene_id"), {})
+        prompt = build_shot_prompt(style_text, characters, scene, shot)
+        prompt_path = project_root / "shots" / "prompts" / f"{shot['id']}.md"
+        write_text(prompt_path, prompt)
+        shot["prompt_path"] = f"shots/prompts/{shot['id']}.md"
+        shot.setdefault("image_path", f"shots/images/{shot['id']}.png")
+        shot.setdefault("status", "draft")
+        shot.setdefault("retry_count", 0)
+        written.append(prompt_path)
+
+    write_json(paths.shot_list, shot_data)
+    return written

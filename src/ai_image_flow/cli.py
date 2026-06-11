@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from .prompts import write_character_prompts, write_shot_prompts
 from .project import create_project
+from .validate import WorkflowError
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -14,6 +16,16 @@ def build_parser() -> argparse.ArgumentParser:
     init_parser.add_argument("--workspace", default=".", help="Workspace directory")
     init_parser.add_argument("--name", required=True, help="Project display name")
     init_parser.add_argument("--script-file", required=True, help="Path to the source script text file")
+
+    character_prompts_parser = subparsers.add_parser(
+        "character-prompts", help="Write character reference prompt files"
+    )
+    character_prompts_parser.add_argument("--project", required=True, help="Project root directory")
+
+    shot_prompts_parser = subparsers.add_parser(
+        "shot-prompts", help="Write storyboard shot prompt files"
+    )
+    shot_prompts_parser.add_argument("--project", required=True, help="Project root directory")
 
     return parser
 
@@ -32,6 +44,21 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"could not read --script-file: {exc}")
         paths = create_project(Path(args.workspace), args.name, script_text)
         print(paths.root)
+        return 0
+
+    if args.command == "character-prompts":
+        for prompt_path in write_character_prompts(Path(args.project)):
+            print(prompt_path)
+        return 0
+
+    if args.command == "shot-prompts":
+        try:
+            written = write_shot_prompts(Path(args.project))
+        except WorkflowError as exc:
+            print(f"blocked: {exc}")
+            return 1
+        for prompt_path in written:
+            print(prompt_path)
         return 0
 
     parser.error(f"Unhandled command {args.command!r}")
