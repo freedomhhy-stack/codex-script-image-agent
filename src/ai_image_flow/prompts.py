@@ -1,11 +1,33 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
 from .project import project_paths
 from .storage import read_json, read_text, write_json, write_text
-from .validate import validate_ready_for_storyboards
+from .validate import WorkflowError, validate_ready_for_storyboards
+
+
+_SAFE_ASSET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+def safe_asset_id(value: object, label: str) -> str:
+    if not isinstance(value, str) or not _SAFE_ASSET_ID_RE.fullmatch(value):
+        raise WorkflowError(f"{label} must be a safe id")
+    return value
+
+
+def _expect_object(value: object, label: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise WorkflowError(f"{label} must be a JSON object")
+    return value
+
+
+def _expect_list(value: object, label: str) -> list[Any]:
+    if not isinstance(value, list):
+        raise WorkflowError(f"{label} must be a JSON array")
+    return value
 
 
 def _value(data: dict[str, Any], key: str, default: str = "") -> str:
@@ -99,36 +121,43 @@ def build_shot_prompt(
 
 def write_character_prompts(project_root: Path) -> list[Path]:
     paths = project_paths(project_root)
-    data = read_json(paths.characters_index)
+    data = _expect_object(read_json(paths.characters_index), "characters index")
+    characters = _expect_list(data.get("characters"), "characters")
     style_text = read_text(paths.style_bible)
-    written: list[Path] = []
+    pending: list[tuple[Path, str, Path, str, Path, dict[str, Any]]] = []
 
-    for character in data.get("characters", []):
-        character_id = str(character["id"])
+    for character in characters:
+        character = _expect_object(character, "character")
+        character_id = safe_asset_id(character.get("id"), "character id")
         character_dir = project_root / "characters" / character_id
         prompt_path = character_dir / "prompt.md"
         spec_path = character_dir / "spec.md"
         status_path = character_dir / "status.json"
-
-        write_text(prompt_path, build_character_reference_prompt(character, style_text))
-        write_text(
-            spec_path,
-            "\n".join(
-                [
-                    f"# {character.get('display_name', character_id)}",
-                    "",
-                    json_line(character),
-                ]
-            ),
+        prompt_text = build_character_reference_prompt(character, style_text)
+        spec_text = "\n".join(
+            [
+                f"# {character.get('display_name', character_id)}",
+                "",
+                json_line(character),
+            ]
         )
+        status_data = {
+            "id": character_id,
+            "status": character.get("status", "draft"),
+            "reference_sheet_path": f"characters/{character_id}/reference-sheet.png",
+            "prompt_path": f"characters/{character_id}/prompt.md",
+        }
+        pending.append(
+            (prompt_path, prompt_text, spec_path, spec_text, status_path, status_data)
+        )
+
+    written: list[Path] = []
+    for prompt_path, prompt_text, spec_path, spec_text, status_path, status_data in pending:
+        write_text(prompt_path, prompt_text)
+        write_text(spec_path, spec_text)
         write_json(
             status_path,
-            {
-                "id": character_id,
-                "status": character.get("status", "draft"),
-                "reference_sheet_path": f"characters/{character_id}/reference-sheet.png",
-                "prompt_path": f"characters/{character_id}/prompt.md",
-            },
+            status_data,
         )
         written.append(prompt_path)
 
@@ -145,21 +174,39 @@ def write_shot_prompts(project_root: Path) -> list[Path]:
     validate_ready_for_storyboards(project_root)
     paths = project_paths(project_root)
     style_text = read_text(paths.style_bible)
-    character_data = read_json(paths.characters_index)
-    scene_data = read_json(paths.scenes_index)
-    shot_data = read_json(paths.shot_list)
+    character_data = _expect_object(read_json(paths.characters_index), "characters index")
+    scene_data = _expect_object(read_json(paths.scenes_index), "scenes index")
+    shot_data = _expect_object(read_json(paths.shot_list), "shot list")
 
-    characters = character_data.get("characters", [])
-    scenes = {scene["id"]: scene for scene in scene_data.get("scenes", [])}
-    written: list[Path] = []
+    characters: list[dict[str, Any]] = []
+    for character in _expect_list(character_data.get("characters"), "characters"):
+        character = _expect_object(character, "character")
+        safe_asset_id(character.get("id"), "character id")
+        characters.append(character)
 
-    for shot in shot_data.get("shots", []):
+    scenes: dict[str, dict[str, Any]] = {}
+    for scene in _expect_list(scene_data.get("scenes"), "scenes"):
+        scene = _expect_object(scene, "scene")
+        scene_id = scene.get("id")
+        if not isinstance(scene_id, str) or not scene_id:
+            raise WorkflowError("scene id must be a non-empty string")
+        scenes[scene_id] = scene
+
+    shots = _expect_list(shot_data.get("shots"), "shots")
+    pending: list[tuple[Path, str, dict[str, Any], str]] = []
+    for shot in shots:
+        shot = _expect_object(shot, "shot")
+        shot_id = safe_asset_id(shot.get("id"), "shot id")
         scene = scenes.get(shot.get("scene_id"), {})
         prompt = build_shot_prompt(style_text, characters, scene, shot)
-        prompt_path = project_root / "shots" / "prompts" / f"{shot['id']}.md"
+        prompt_path = project_root / "shots" / "prompts" / f"{shot_id}.md"
+        pending.append((prompt_path, prompt, shot, shot_id))
+
+    written: list[Path] = []
+    for prompt_path, prompt, shot, shot_id in pending:
         write_text(prompt_path, prompt)
-        shot["prompt_path"] = f"shots/prompts/{shot['id']}.md"
-        shot.setdefault("image_path", f"shots/images/{shot['id']}.png")
+        shot["prompt_path"] = f"shots/prompts/{shot_id}.md"
+        shot.setdefault("image_path", f"shots/images/{shot_id}.png")
         shot.setdefault("status", "draft")
         shot.setdefault("retry_count", 0)
         written.append(prompt_path)

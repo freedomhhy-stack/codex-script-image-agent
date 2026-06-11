@@ -47,7 +47,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "character-prompts":
-        for prompt_path in write_character_prompts(Path(args.project)):
+        try:
+            written = write_character_prompts(Path(args.project))
+        except WorkflowError as exc:
+            print(f"blocked: {exc}")
+            return 1
+        for prompt_path in written:
             print(prompt_path)
         return 0
 
