@@ -437,6 +437,28 @@ class CliTests(unittest.TestCase):
             self.assertEqual(exit_code, 1)
             self.assertTrue(output.startswith("blocked:"))
 
+    def test_init_command_creates_project_from_script_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            source_script = workspace / "source.md"
+            source_script.write_text("INT. HALLWAY - NIGHT\nLin Wei waits.\n", encoding="utf-8")
+
+            exit_code = main(
+                [
+                    "init",
+                    "--workspace",
+                    str(workspace),
+                    "--name",
+                    "Short Film 01",
+                    "--script-file",
+                    str(source_script),
+                ]
+            )
+
+            self.assertEqual(exit_code, 0)
+            raw_script = workspace / "projects" / "short-film-01" / "script" / "raw.md"
+            self.assertEqual(raw_script.read_text(encoding="utf-8"), "INT. HALLWAY - NIGHT\nLin Wei waits.\n")
+
 
 if __name__ == "__main__":
     unittest.main()
