@@ -4,9 +4,16 @@ from typing import Any
 
 
 def _value(data: dict[str, Any], key: str, default: str = "") -> str:
-    value = data.get(key, default)
+    if key not in data:
+        return default
+
+    value = data[key]
+    if value is None:
+        return default
+
     if isinstance(value, list):
-        return ", ".join(str(item) for item in value)
+        return ", ".join(str(item) for item in value if item is not None)
+
     return str(value)
 
 
