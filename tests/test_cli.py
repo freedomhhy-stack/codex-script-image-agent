@@ -443,7 +443,7 @@ class CliTests(unittest.TestCase):
             source_script = workspace / "source.md"
             source_script.write_text("INT. HALLWAY - NIGHT\nLin Wei waits.\n", encoding="utf-8")
 
-            exit_code = main(
+            exit_code, output = self.run_command(
                 [
                     "init",
                     "--workspace",
@@ -456,8 +456,12 @@ class CliTests(unittest.TestCase):
             )
 
             self.assertEqual(exit_code, 0)
-            raw_script = workspace / "projects" / "short-film-01" / "script" / "raw.md"
+            project_root = workspace / "projects" / "short-film-01"
+            self.assertEqual(output, f"{project_root}\n")
+            raw_script = project_root / "script" / "raw.md"
             self.assertEqual(raw_script.read_text(encoding="utf-8"), "INT. HALLWAY - NIGHT\nLin Wei waits.\n")
+            self.assertTrue((project_root / "bible" / "characters.json").exists())
+            self.assertTrue((project_root / "shots" / "shot-list.json").exists())
 
 
 if __name__ == "__main__":

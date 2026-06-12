@@ -2,7 +2,9 @@
 
 This repository contains a Codex-driven local workflow for turning a short live-action script into structured image-production assets.
 
-The first version is file-first. It does not run a web app and does not call an external image API. Codex uses these files and prompts to generate images with its built-in image generation capability, then saves the resulting assets into the project folders.
+The first version is file-first. It does not run a web app and does not call an external image API. The CLI writes project files, prompts, statuses, and retry metadata only.
+
+Image generation itself is a manual Codex/operator step. The operator uses Codex image generation from the generated prompt files, then saves PNG outputs to the documented `characters/<id>/reference-sheet.png` and `shots/images/<shot-id>.png` paths.
 
 ## Workflow
 
@@ -10,11 +12,11 @@ The first version is file-first. It does not run a web app and does not call an 
 2. Let Codex parse `script/raw.md` into `script/parsed.json`, `bible/characters.json`, `bible/scenes.json`, and `shots/shot-list.json`.
 3. Review and approve the parse.
 4. Generate character reference sheet prompts.
-5. Use Codex image generation to create `characters/<id>/reference-sheet.png` for each character.
+5. Manually use Codex image generation from each character prompt, then save the PNG as `characters/<id>/reference-sheet.png`.
 6. Lock approved characters in `bible/characters.json`.
 7. Approve `shots/shot-list.json`.
 8. Generate per-shot prompts.
-9. Use Codex image generation to create `shots/images/<shot-id>.png`.
+9. Manually use Codex image generation from each shot prompt, then save the PNG as `shots/images/<shot-id>.png`.
 10. Record targeted retries in `review/retries.json`.
 
 ## Commands
