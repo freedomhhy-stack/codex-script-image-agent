@@ -1,6 +1,5 @@
 # Codex Script Image Agent
 
-> 中文说明在前，English follows.
 
 Codex Script Image Agent is a file-first workflow agent for turning scripts into
 structured AI image-production assets. It uses Codex as the operator/agent,
