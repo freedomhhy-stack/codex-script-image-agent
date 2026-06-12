@@ -1,4 +1,18 @@
 .superpowers/
 .worktrees/
+.DS_Store
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Local generated workspaces and private production assets.
+projects/
+generated_images/
+.generated_images/
+tmp/

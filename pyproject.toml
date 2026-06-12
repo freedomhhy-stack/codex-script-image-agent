@@ -6,8 +6,26 @@ build-backend = "setuptools.build_meta"
 name = "ai-image-flow"
 version = "0.1.0"
 description = "Codex workflow helpers for AI image production from scripts"
+readme = "README.md"
 requires-python = ">=3.11"
+license = { file = "LICENSE" }
+keywords = ["codex", "image-generation", "storyboard", "agent", "workflow"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/freedomhhy-stack/codex-script-image-agent"
+Source = "https://github.com/freedomhhy-stack/codex-script-image-agent"
+Issues = "https://github.com/freedomhhy-stack/codex-script-image-agent/issues"
 
 [project.scripts]
 ai-image-flow = "ai_image_flow.cli:main"
