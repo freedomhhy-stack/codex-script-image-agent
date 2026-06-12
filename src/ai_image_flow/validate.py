@@ -40,6 +40,13 @@ def _character_id_for_error(character: dict[str, Any]) -> str:
     return character_id
 
 
+def _shot_id_for_error(shot: dict[str, Any]) -> str:
+    shot_id = shot.get("id")
+    if not isinstance(shot_id, str) or not shot_id.strip():
+        return "unknown-shot"
+    return shot_id
+
+
 def validate_ready_for_storyboards(project_root: Path) -> dict[str, int]:
     paths = project_paths(project_root)
     characters_data = _expect_object(
@@ -58,6 +65,12 @@ def validate_ready_for_storyboards(project_root: Path) -> dict[str, int]:
         raise WorkflowError("shot list must be approved before storyboard generation")
     if not shots:
         raise WorkflowError("shot list must contain at least one shot")
+
+    for shot in shots:
+        shot_obj = _expect_object(shot, "shot")
+        shot_id = _shot_id_for_error(shot_obj)
+        if "status" in shot_obj and shot_obj["status"] != "approved":
+            raise WorkflowError(f"shot {shot_id} must be approved before storyboard generation")
 
     for character in characters:
         character_obj = _expect_object(character, "character")

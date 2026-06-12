@@ -20,6 +20,54 @@ class CliTests(unittest.TestCase):
                 exit_code = exc.code
         return exit_code, output.getvalue()
 
+    def write_ready_storyboard_inputs(self, paths, shot_overrides=None):
+        shot = {
+            "id": "shot-001",
+            "scene_id": "scene-001",
+            "shot_size": "medium close-up",
+            "camera_angle": "eye level",
+            "action": "Lin Wei opens the door",
+            "emotion": "suspicious",
+            "visual_intent": "introduce unease",
+            "lighting": "cold fluorescent light",
+        }
+        if shot_overrides:
+            shot.update(shot_overrides)
+
+        write_json(
+            paths.characters_index,
+            {
+                "status": "approved",
+                "characters": [
+                    {
+                        "id": "lead-a",
+                        "display_name": "Lin Wei",
+                        "face_and_hair": "short black hair, tired eyes",
+                        "body_type_and_posture": "lean build",
+                        "outfit": "dark gray hoodie and black jeans",
+                        "continuity_notes": "scar above left eyebrow",
+                        "status": "locked",
+                    }
+                ],
+            },
+        )
+        write_json(
+            paths.scenes_index,
+            {
+                "status": "approved",
+                "scenes": [
+                    {
+                        "id": "scene-001",
+                        "location": "old hallway",
+                        "time_of_day": "night",
+                        "mood": "uneasy",
+                        "lighting_notes": "cold fluorescent",
+                    }
+                ],
+            },
+        )
+        write_json(paths.shot_list, {"status": "approved", "shots": [shot]})
+
     def test_retry_command_records_retry_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = create_project(Path(tmp), "Short Film", "A hallway scene")
@@ -262,6 +310,30 @@ class CliTests(unittest.TestCase):
             self.assertEqual(exit_code, 1)
             self.assertTrue(output.startswith("blocked:"))
 
+    def test_character_prompts_command_blocks_missing_style_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            write_json(
+                paths.characters_index,
+                {
+                    "status": "approved",
+                    "characters": [
+                        {
+                            "id": "lead-a",
+                            "display_name": "Lin Wei",
+                            "face_and_hair": "short black hair",
+                        }
+                    ],
+                },
+            )
+            paths.style_bible.unlink()
+
+            exit_code, output = self.run_command(["character-prompts", "--project", str(paths.root)])
+
+            self.assertFalse((paths.root / "characters" / "lead-a" / "prompt.md").exists())
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+
     def test_shot_prompts_command_writes_prompt_files_when_ready(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = create_project(Path(tmp), "Short Film", "A hallway scene")
@@ -326,6 +398,40 @@ class CliTests(unittest.TestCase):
             )
             shot_data = json.loads(paths.shot_list.read_text(encoding="utf-8"))
             self.assertEqual(shot_data["shots"][0]["prompt_path"], "shots/prompts/shot-001.md")
+
+    def test_shot_prompts_command_blocks_missing_style_file_after_ready_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            self.write_ready_storyboard_inputs(paths)
+            paths.style_bible.unlink()
+
+            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
+
+            self.assertFalse((paths.root / "shots" / "prompts" / "shot-001.md").exists())
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+
+    def test_shot_prompts_command_blocks_unknown_scene_id_without_writing_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            self.write_ready_storyboard_inputs(paths, {"scene_id": "scene-missing"})
+
+            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
+
+            self.assertFalse((paths.root / "shots" / "prompts" / "shot-001.md").exists())
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
+
+    def test_shot_prompts_command_blocks_draft_shot_status_without_writing_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            self.write_ready_storyboard_inputs(paths, {"status": "draft"})
+
+            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
+
+            self.assertFalse((paths.root / "shots" / "prompts" / "shot-001.md").exists())
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
 
     def test_shot_prompts_command_blocks_unsafe_shot_id_without_overwriting_style_bible(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -462,6 +568,27 @@ class CliTests(unittest.TestCase):
             self.assertEqual(raw_script.read_text(encoding="utf-8"), "INT. HALLWAY - NIGHT\nLin Wei waits.\n")
             self.assertTrue((project_root / "bible" / "characters.json").exists())
             self.assertTrue((project_root / "shots" / "shot-list.json").exists())
+
+    def test_init_command_blocks_duplicate_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+            source_script = workspace / "source.md"
+            source_script.write_text("INT. HALLWAY - NIGHT\nLin Wei waits.\n", encoding="utf-8")
+            argv = [
+                "init",
+                "--workspace",
+                str(workspace),
+                "--name",
+                "Short Film 01",
+                "--script-file",
+                str(source_script),
+            ]
+
+            self.assertEqual(self.run_command(argv)[0], 0)
+            exit_code, output = self.run_command(argv)
+
+            self.assertEqual(exit_code, 1)
+            self.assertTrue(output.startswith("blocked:"))
 
 
 if __name__ == "__main__":

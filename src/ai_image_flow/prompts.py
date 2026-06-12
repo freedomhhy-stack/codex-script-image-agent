@@ -40,6 +40,13 @@ def _read_json_or_workflow_error(path: Path, label: str) -> Any:
         raise WorkflowError(f"{label} file contains invalid JSON: {path}") from exc
 
 
+def _read_text_or_workflow_error(path: Path, label: str) -> str:
+    try:
+        return read_text(path)
+    except OSError as exc:
+        raise WorkflowError(f"{label} file is missing or unreadable: {path}") from exc
+
+
 def _value(data: dict[str, Any], key: str, default: str = "") -> str:
     if key not in data:
         return default
@@ -136,7 +143,7 @@ def write_character_prompts(project_root: Path) -> list[Path]:
         "characters index",
     )
     characters = _expect_list(data.get("characters"), "characters")
-    style_text = read_text(paths.style_bible)
+    style_text = _read_text_or_workflow_error(paths.style_bible, "style bible")
     pending: list[tuple[Path, str, Path, str, Path, dict[str, Any]]] = []
 
     for character in characters:
@@ -184,7 +191,7 @@ def json_line(data: dict[str, Any]) -> str:
 def write_shot_prompts(project_root: Path) -> list[Path]:
     validate_ready_for_storyboards(project_root)
     paths = project_paths(project_root)
-    style_text = read_text(paths.style_bible)
+    style_text = _read_text_or_workflow_error(paths.style_bible, "style bible")
     character_data = _expect_object(
         _read_json_or_workflow_error(paths.characters_index, "characters index"),
         "characters index",
@@ -217,7 +224,12 @@ def write_shot_prompts(project_root: Path) -> list[Path]:
     for shot in shots:
         shot = _expect_object(shot, "shot")
         shot_id = safe_asset_id(shot.get("id"), "shot id")
-        scene = scenes.get(shot.get("scene_id"), {})
+        scene_id = shot.get("scene_id")
+        if not isinstance(scene_id, str) or not scene_id.strip():
+            raise WorkflowError(f"shot {shot_id} must reference a scene id")
+        if scene_id not in scenes:
+            raise WorkflowError(f"shot {shot_id} references unknown scene id {scene_id}")
+        scene = scenes[scene_id]
         prompt = build_shot_prompt(style_text, characters, scene, shot)
         prompt_path = project_root / "shots" / "prompts" / f"{shot_id}.md"
         pending.append((prompt_path, prompt, shot, shot_id))

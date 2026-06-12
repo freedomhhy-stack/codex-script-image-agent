@@ -21,6 +21,8 @@ def _read_retry_log(path: Path) -> dict[str, Any]:
 
     try:
         data = read_json(path)
+    except OSError as exc:
+        raise ValueError(f"Retry log is missing or unreadable: {path}") from exc
     except json.JSONDecodeError as exc:
         raise ValueError(f"Invalid retry log JSON: {exc.msg}") from exc
 

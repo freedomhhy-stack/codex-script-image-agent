@@ -42,6 +42,26 @@ class ValidateTests(unittest.TestCase):
             with self.assertRaisesRegex(WorkflowError, "shot list must be approved"):
                 validate_ready_for_storyboards(paths.root)
 
+    def test_storyboards_block_when_shot_status_is_not_approved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
+            write_json(
+                paths.characters_index,
+                {
+                    "status": "approved",
+                    "characters": [
+                        {"id": "lead-a", "display_name": "Lin Wei", "status": "locked"}
+                    ],
+                },
+            )
+            write_json(
+                paths.shot_list,
+                {"status": "approved", "shots": [{"id": "shot-001", "status": "draft"}]},
+            )
+
+            with self.assertRaisesRegex(WorkflowError, "shot shot-001 must be approved"):
+                validate_ready_for_storyboards(paths.root)
+
     def test_storyboards_block_when_shot_list_is_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = create_project(Path(tmp), "Short Film", "A hallway scene")

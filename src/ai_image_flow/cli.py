@@ -51,7 +51,11 @@ def main(argv: list[str] | None = None) -> int:
             script_text = Path(args.script_file).read_text(encoding="utf-8")
         except OSError as exc:
             parser.error(f"could not read --script-file: {exc}")
-        paths = create_project(Path(args.workspace), args.name, script_text)
+        try:
+            paths = create_project(Path(args.workspace), args.name, script_text)
+        except FileExistsError as exc:
+            print(f"blocked: {exc}")
+            return 1
         print(paths.root)
         return 0
 
