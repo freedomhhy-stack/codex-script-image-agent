@@ -16,5 +16,8 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install test dependencies
+        run: python3 -m pip install -e ".[web]"
+
       - name: Run unit tests
         run: PYTHONPATH=src python3 -m unittest

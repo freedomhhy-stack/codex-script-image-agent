@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from ai_image_flow.cli import main
-from ai_image_flow.project import create_project, slugify_project_name
+from ai_image_flow.project import create_project, ensure_project_layout, slugify_project_name
 
 
 class ProjectScaffoldTests(unittest.TestCase):
@@ -25,6 +25,8 @@ class ProjectScaffoldTests(unittest.TestCase):
             self.assertTrue((paths.root / "script").is_dir())
             self.assertTrue((paths.root / "bible").is_dir())
             self.assertTrue((paths.root / "characters").is_dir())
+            self.assertTrue((paths.root / "scenes").is_dir())
+            self.assertTrue((paths.root / "props").is_dir())
             self.assertTrue((paths.root / "shots" / "prompts").is_dir())
             self.assertTrue((paths.root / "shots" / "images").is_dir())
             self.assertTrue((paths.root / "review").is_dir())
@@ -47,6 +49,10 @@ class ProjectScaffoldTests(unittest.TestCase):
             self.assertEqual(scenes["status"], "draft")
             self.assertEqual(scenes["scenes"], [])
 
+            props = json.loads(paths.props_index.read_text(encoding="utf-8"))
+            self.assertEqual(props["status"], "draft")
+            self.assertEqual(props["props"], [])
+
             shot_list = json.loads(paths.shot_list.read_text(encoding="utf-8"))
             self.assertEqual(shot_list["status"], "draft")
             self.assertEqual(shot_list["shots"], [])
@@ -55,6 +61,22 @@ class ProjectScaffoldTests(unittest.TestCase):
 
             retries = json.loads(paths.retry_log.read_text(encoding="utf-8"))
             self.assertEqual(retries["retries"], [])
+
+    def test_ensure_project_layout_adds_new_asset_files_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root = Path(tmp) / "projects" / "legacy"
+            (project_root / "bible").mkdir(parents=True)
+            existing_props = project_root / "bible" / "props.json"
+            existing_props.write_text('{"status":"approved","props":[{"id":"key"}]}\n', encoding="utf-8")
+
+            paths = ensure_project_layout(project_root)
+
+            self.assertTrue((project_root / "scenes").is_dir())
+            self.assertTrue((project_root / "props").is_dir())
+            self.assertEqual(
+                existing_props.read_text(encoding="utf-8"),
+                '{"status":"approved","props":[{"id":"key"}]}\n',
+            )
 
     def test_create_project_rejects_existing_project_without_overwriting(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,9 +1,9 @@
 import contextlib
 import io
-import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from ai_image_flow.cli import main
 from ai_image_flow.project import create_project
@@ -19,54 +19,6 @@ class CliTests(unittest.TestCase):
             except SystemExit as exc:
                 exit_code = exc.code
         return exit_code, output.getvalue()
-
-    def write_ready_storyboard_inputs(self, paths, shot_overrides=None):
-        shot = {
-            "id": "shot-001",
-            "scene_id": "scene-001",
-            "shot_size": "medium close-up",
-            "camera_angle": "eye level",
-            "action": "Lin Wei opens the door",
-            "emotion": "suspicious",
-            "visual_intent": "introduce unease",
-            "lighting": "cold fluorescent light",
-        }
-        if shot_overrides:
-            shot.update(shot_overrides)
-
-        write_json(
-            paths.characters_index,
-            {
-                "status": "approved",
-                "characters": [
-                    {
-                        "id": "lead-a",
-                        "display_name": "Lin Wei",
-                        "face_and_hair": "short black hair, tired eyes",
-                        "body_type_and_posture": "lean build",
-                        "outfit": "dark gray hoodie and black jeans",
-                        "continuity_notes": "scar above left eyebrow",
-                        "status": "locked",
-                    }
-                ],
-            },
-        )
-        write_json(
-            paths.scenes_index,
-            {
-                "status": "approved",
-                "scenes": [
-                    {
-                        "id": "scene-001",
-                        "location": "old hallway",
-                        "time_of_day": "night",
-                        "mood": "uneasy",
-                        "lighting_notes": "cold fluorescent",
-                    }
-                ],
-            },
-        )
-        write_json(paths.shot_list, {"status": "approved", "shots": [shot]})
 
     def test_retry_command_records_retry_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -258,15 +210,6 @@ class CliTests(unittest.TestCase):
             self.assertIn(str(prompt_path), output)
             self.assertIn("face close-up", prompt_path.read_text(encoding="utf-8"))
 
-    def test_shot_prompts_command_requires_ready_state(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertEqual(exit_code, 1)
-            self.assertTrue(output.startswith("blocked:"))
-
     def test_character_prompts_command_blocks_unsafe_character_id_without_writing_outside_characters(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = create_project(Path(tmp), "Short Film", "A hallway scene")
@@ -334,215 +277,6 @@ class CliTests(unittest.TestCase):
             self.assertEqual(exit_code, 1)
             self.assertTrue(output.startswith("blocked:"))
 
-    def test_shot_prompts_command_writes_prompt_files_when_ready(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-            write_json(
-                paths.characters_index,
-                {
-                    "status": "approved",
-                    "characters": [
-                        {
-                            "id": "lead-a",
-                            "display_name": "Lin Wei",
-                            "face_and_hair": "short black hair, tired eyes",
-                            "body_type_and_posture": "lean build",
-                            "outfit": "dark gray hoodie and black jeans",
-                            "continuity_notes": "scar above left eyebrow",
-                            "status": "locked",
-                        }
-                    ],
-                },
-            )
-            write_json(
-                paths.scenes_index,
-                {
-                    "status": "approved",
-                    "scenes": [
-                        {
-                            "id": "scene-001",
-                            "location": "old hallway",
-                            "time_of_day": "night",
-                            "mood": "uneasy",
-                            "lighting_notes": "cold fluorescent",
-                        }
-                    ],
-                },
-            )
-            write_json(
-                paths.shot_list,
-                {
-                    "status": "approved",
-                    "shots": [
-                        {
-                            "id": "shot-001",
-                            "scene_id": "scene-001",
-                            "shot_size": "medium close-up",
-                            "camera_angle": "eye level",
-                            "action": "Lin Wei opens the door",
-                            "emotion": "suspicious",
-                            "visual_intent": "introduce unease",
-                            "lighting": "cold fluorescent light",
-                        }
-                    ],
-                },
-            )
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertEqual(exit_code, 0)
-            prompt_path = paths.root / "shots" / "prompts" / "shot-001.md"
-            self.assertIn(str(prompt_path), output)
-            self.assertIn(
-                "Do not redesign locked characters", prompt_path.read_text(encoding="utf-8")
-            )
-            shot_data = json.loads(paths.shot_list.read_text(encoding="utf-8"))
-            self.assertEqual(shot_data["shots"][0]["prompt_path"], "shots/prompts/shot-001.md")
-
-    def test_shot_prompts_command_blocks_missing_style_file_after_ready_state(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-            self.write_ready_storyboard_inputs(paths)
-            paths.style_bible.unlink()
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertFalse((paths.root / "shots" / "prompts" / "shot-001.md").exists())
-            self.assertEqual(exit_code, 1)
-            self.assertTrue(output.startswith("blocked:"))
-
-    def test_shot_prompts_command_blocks_unknown_scene_id_without_writing_prompt(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-            self.write_ready_storyboard_inputs(paths, {"scene_id": "scene-missing"})
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertFalse((paths.root / "shots" / "prompts" / "shot-001.md").exists())
-            self.assertEqual(exit_code, 1)
-            self.assertTrue(output.startswith("blocked:"))
-
-    def test_shot_prompts_command_blocks_draft_shot_status_without_writing_prompt(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-            self.write_ready_storyboard_inputs(paths, {"status": "draft"})
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertFalse((paths.root / "shots" / "prompts" / "shot-001.md").exists())
-            self.assertEqual(exit_code, 1)
-            self.assertTrue(output.startswith("blocked:"))
-
-    def test_shot_prompts_command_blocks_unsafe_shot_id_without_overwriting_style_bible(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-            original_style = paths.style_bible.read_text(encoding="utf-8")
-            write_json(
-                paths.characters_index,
-                {
-                    "status": "approved",
-                    "characters": [
-                        {
-                            "id": "lead-a",
-                            "display_name": "Lin Wei",
-                            "face_and_hair": "short black hair, tired eyes",
-                            "body_type_and_posture": "lean build",
-                            "outfit": "dark gray hoodie and black jeans",
-                            "continuity_notes": "scar above left eyebrow",
-                            "status": "locked",
-                        }
-                    ],
-                },
-            )
-            write_json(
-                paths.scenes_index,
-                {
-                    "status": "approved",
-                    "scenes": [
-                        {
-                            "id": "scene-001",
-                            "location": "old hallway",
-                            "time_of_day": "night",
-                        }
-                    ],
-                },
-            )
-            write_json(
-                paths.shot_list,
-                {
-                    "status": "approved",
-                    "shots": [
-                        {
-                            "id": "../../bible/style",
-                            "scene_id": "scene-001",
-                            "shot_size": "medium close-up",
-                            "camera_angle": "eye level",
-                            "action": "Lin Wei opens the door",
-                        }
-                    ],
-                },
-            )
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertEqual(paths.style_bible.read_text(encoding="utf-8"), original_style)
-            self.assertEqual(exit_code, 1)
-            self.assertTrue(output.startswith("blocked:"))
-
-    def test_shot_prompts_command_blocks_missing_shot_id(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-            write_json(
-                paths.characters_index,
-                {
-                    "status": "approved",
-                    "characters": [{"id": "lead-a", "display_name": "Lin Wei", "status": "locked"}],
-                },
-            )
-            write_json(paths.scenes_index, {"status": "approved", "scenes": []})
-            write_json(paths.shot_list, {"status": "approved", "shots": [{"scene_id": "scene-001"}]})
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertEqual(exit_code, 1)
-            self.assertTrue(output.startswith("blocked:"))
-
-    def test_shot_prompts_command_blocks_non_dict_shot_entry(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-            write_json(
-                paths.characters_index,
-                {
-                    "status": "approved",
-                    "characters": [{"id": "lead-a", "display_name": "Lin Wei", "status": "locked"}],
-                },
-            )
-            write_json(paths.scenes_index, {"status": "approved", "scenes": []})
-            write_json(paths.shot_list, {"status": "approved", "shots": ["shot-001"]})
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertEqual(exit_code, 1)
-            self.assertTrue(output.startswith("blocked:"))
-
-    def test_shot_prompts_command_blocks_non_dict_scene_entry(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            paths = create_project(Path(tmp), "Short Film", "A hallway scene")
-            write_json(
-                paths.characters_index,
-                {
-                    "status": "approved",
-                    "characters": [{"id": "lead-a", "display_name": "Lin Wei", "status": "locked"}],
-                },
-            )
-            write_json(paths.scenes_index, {"status": "approved", "scenes": ["scene-001"]})
-            write_json(paths.shot_list, {"status": "approved", "shots": [{"id": "shot-001"}]})
-
-            exit_code, output = self.run_command(["shot-prompts", "--project", str(paths.root)])
-
-            self.assertEqual(exit_code, 1)
-            self.assertTrue(output.startswith("blocked:"))
-
     def test_init_command_creates_project_from_script_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Path(tmp)
@@ -589,6 +323,81 @@ class CliTests(unittest.TestCase):
 
             self.assertEqual(exit_code, 1)
             self.assertTrue(output.startswith("blocked:"))
+
+    def test_web_command_starts_dashboard_server(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp)
+
+            with patch("ai_image_flow.cli.run_web_dashboard", create=True) as run_web_dashboard:
+                exit_code, output = self.run_command(
+                    [
+                        "web",
+                        "--workspace",
+                        str(workspace),
+                        "--host",
+                        "127.0.0.1",
+                        "--port",
+                        "8765",
+                        "--project",
+                        "short-film-01",
+                    ]
+                )
+
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(output, "Dashboard: http://127.0.0.1:8765/projects/short-film-01\n")
+            run_web_dashboard.assert_called_once_with(
+                workspace,
+                host="127.0.0.1",
+                port=8765,
+                project="short-film-01",
+            )
+
+    def test_scene_prompts_command_writes_scene_reference_prompts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A lighthouse scene")
+            write_json(
+                paths.scenes_index,
+                {
+                    "status": "approved",
+                    "scenes": [
+                        {
+                            "id": "harbor-lighthouse",
+                            "set_name": "Harbor Lighthouse",
+                            "location": "stormy harbor cliff",
+                            "visual_description": "stone lighthouse and lantern room",
+                        }
+                    ],
+                },
+            )
+
+            exit_code, output = self.run_command(["scene-prompts", "--project", str(paths.root)])
+
+            self.assertEqual(exit_code, 0)
+            lines = output.strip().splitlines()
+            self.assertEqual(len(lines), 4)
+            self.assertTrue(lines[0].endswith("scenes/harbor-lighthouse/prompts/overview.md"))
+
+    def test_prop_prompts_command_writes_prop_reference_prompts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = create_project(Path(tmp), "Short Film", "A lighthouse scene")
+            write_json(
+                paths.props_index,
+                {
+                    "status": "approved",
+                    "props": [
+                        {
+                            "id": "signal-lantern",
+                            "display_name": "Signal Lantern",
+                            "visual_description": "brass lantern with cracked red glass",
+                        }
+                    ],
+                },
+            )
+
+            exit_code, output = self.run_command(["prop-prompts", "--project", str(paths.root)])
+
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(output, f"{paths.root / 'props' / 'signal-lantern' / 'prompt.md'}\n")
 
 
 if __name__ == "__main__":

@@ -22,10 +22,10 @@ Use Codex to read `projects/lighthouse-demo/script/raw.md` and fill:
 
 - `bible/characters.json`
 - `bible/scenes.json`
-- `shots/shot-list.json`
+- `bible/props.json`
 
-Set reviewed characters to `locked` before storyboard generation. Set the shot
-list and individual shots to `approved` when they are ready.
+Set reviewed characters, scenes, and props to the appropriate approved or
+locked status before generating prompts.
 
 ## 3. Generate Character Prompts
 
@@ -47,17 +47,28 @@ result to:
 characters/<id>/reference-sheet.png
 ```
 
-## 5. Generate Shot Prompts
+## 5. Generate Scene and Prop Prompts
 
 ```bash
-PYTHONPATH=src python3 -m ai_image_flow.cli shot-prompts \
+PYTHONPATH=src python3 -m ai_image_flow.cli scene-prompts \
+  --project projects/lighthouse-demo
+
+PYTHONPATH=src python3 -m ai_image_flow.cli prop-prompts \
   --project projects/lighthouse-demo
 ```
 
-Storyboard prompts are written under `shots/prompts/`. Save generated frames to:
+Each scene gets four independent reference prompts: overview, primary angle,
+reverse angle, and detail angle. Save generated images to:
 
 ```text
-shots/images/<shot-id>.png
+scenes/<scene-id>/images/<view-id>.png
+```
+
+Each key prop gets a white-background four-view reference prompt. Save generated
+images to:
+
+```text
+props/<prop-id>/reference-sheet.png
 ```
 
 ## 6. Record Targeted Retries
@@ -65,9 +76,9 @@ shots/images/<shot-id>.png
 ```bash
 PYTHONPATH=src python3 -m ai_image_flow.cli retry \
   --project projects/lighthouse-demo \
-  --asset-id shot-001 \
-  --failure-class shot_misread \
-  --reason "The frame shows the wrong lighthouse door." \
-  --previous-prompt shots/prompts/shot-001.md \
-  --retry-prompt shots/prompts/shot-001-retry-001.md
+  --asset-id signal-lantern \
+  --failure-class prop_misread \
+  --reason "The lantern glass should be red and cracked." \
+  --previous-prompt props/signal-lantern/prompt.md \
+  --retry-prompt props/signal-lantern/retry-001.md
 ```
